@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BetLog AI — Демо-щоденник</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --line: #243044;
+      --text: #e6edf7;
+      --muted: #93a4bc;
+      --accent: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 22px; }
+    .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #1d293b; color: #93c5fd; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+    .label { color: var(--muted); font-size: 12px; }
+    .val { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #0e1420;
+      color: var(--text);
+      font-size: 14px;
+    }
+    button { background: var(--accent); color: #052e16; font-weight: 700; border: 0; cursor: pointer; grid-column: span 2; }
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .btn-sec { background: #1e293b; color: var(--text); flex: 1; }
+    .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .item:last-child { border-bottom: 0; }
+    .win { color: var(--accent); font-weight: 700; }
+    .loss { color: var(--danger); font-weight: 700; }
+    .pending { color: var(--warn); font-weight: 700; }
+    @media (max-width: 600px) {
+      .grid { grid-template-columns: 1fr; }
+      form { grid-template-columns: 1fr; }
+      button { grid-column: span 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h1>BetLog AI</h1>
+      <span class="badge">Демо-режим • LocalStorage</span>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="label">Профіт</div><div class="val" id="profit">0.00</div></div>
+      <div class="card"><div class="label">Вінрейт</div><div class="val" id="winrate">0%</div></div>
+      <div class="card"><div class="label">Ставок</div><div class="val" id="count">0</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px;">
+      <form id="betForm">
+        <input id="event" placeholder="Матч / Купон (напр. Експрес 3 події)" required />
+        <input id="league" placeholder="Ліга / Формат (АПЛ, Експрес)" required />
+        <input id="stake" type="number" step="0.01" placeholder="Сума (UAH)" required />
+        <input id="odds" type="number" step="0.001" placeholder="Коефіцієнт" required />
+        <select id="status">
+          <option value="pending">Очікує</option>
+          <option value="win">Виграш</option>
+          <option value="loss">Програш</option>
+        </select>
+        <input id="note" placeholder="Нотатка / час (напр. 21:08, вечір)" />
+        <button type="submit">Додати ставку</button>
+      </form>
+      <div class="btn-row">
+        <button class="btn-sec" type="button" onclick="exportJson()">Експорт JSON</button>
+        <button class="btn-sec" type="button" onclick="clearBets()">Очистити</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label" style="margin-bottom:8px;">Історія</div>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = 'betlog_ai_demo_v1';
+    let bets = JSON.parse(localStorage.getItem(KEY) || '[]');
+
+    function save() {
+      localStorage.setItem(KEY, JSON.stringify(bets));
+      render();
+    }
+
+    function render() {
+      const list = document.getElementById('list');
+      let profit = 0, wins = 0, settled = 0;
+
+      list.innerHTML = bets.length ? '' : '<div class="label">Поки немає записів</div>';
+
+      bets.forEach((b, i) => {
+        const stake = Number(b.stake);
+        const odds = Number(b.odds);
+        if (b.status === 'win') { profit += stake * (odds - 1); wins++; settled++; }
+        if (b.status === 'loss') { profit -= stake; settled++; }
+
+        const row = document.createElement('div');
+        row.className = 'item';
+        row.innerHTML = `
+          <div>
+            <div><strong>${b.event}</strong> • <span class="label">${b.league}</span></div>
+            <div class="label">${stake} × ${odds} ${b.note ? '• ' + b.note : ''}</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="${b.status}">${b.status === 'win' ? 'WIN' : b.status === 'loss' ? 'LOSS' : 'WAIT'}</span>
+            <button style="width:auto;padding:6px 8px;background:#1e293b;color:#fff;" onclick="toggleStatus(${i})">↻</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      document.getElementById('profit').textContent = (profit >= 0 ? '+' : '') + profit.toFixed(2);
+      document.getElementById('winrate').textContent = settled ? Math.round((wins / settled) * 100) + '%' : '0%';
+      document.getElementById('count').textContent = bets.length;
+    }
+
+    function toggleStatus(i) {
+      const order = ['pending', 'win', 'loss'];
+      bets[i].status = order[(order.indexOf(bets[i].status) + 1) % order.length];
+      save();
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(bets, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'betlog-ai-backup.json';
+      a.click();
+    }
+
+    function clearBets() {
+      if (!confirm('Очистити всі демо-ставки?')) return;
+      bets = [];
+      save();
+    }
+
+    document.getElementById('betForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      bets.unshift({
+        event: event.value.trim(),
+        league: league.value.trim(),
+        stake: stake.value,
+        odds: odds.value,
+        status: status.value,
+        note: note.value.trim()
+      });
+      e.target.reset();
+      save();
+    });
+
+    render();
+  </script>
+</body>
+</html>
+
